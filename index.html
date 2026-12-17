@@ -407,6 +407,37 @@
     setInterval(tick, 1000);
     tick();
   })();
+    // Qibla compass
+  (function () {
+    const btn = document.createElement("button");
+    btn.style.cssText = "width:100%;margin-top:10px;padding:15px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:1rem";
+    btn.innerHTML = `<span style="display:inline-block;font-size:2rem">⬆️</span><br><span>🕋 Show Qibla</span>`;
+    $("reset").before(btn);
+    const [arrow, , text] = btn.children;
+    let qibla = null;
+
+    btn.onclick = () => {
+      let cfg = null;
+      try { cfg = JSON.parse(localStorage.getItem("prayerCfg")); } catch (e) {}
+      if (!cfg || !cfg.coords) {
+        text.textContent = "Tap 📍 change, then use GPS or pick a city";
+        return;
+      }
+      const rad = Math.PI / 180;
+      const lat = cfg.coords[0] * rad;
+      const kaaba = 21.4225 * rad;
+      const diff = (39.8262 - cfg.coords[1]) * rad;
+      qibla = (Math.atan2(Math.sin(diff),
+        Math.cos(lat) * Math.tan(kaaba) - Math.sin(lat) * Math.cos(diff)) / rad + 360) % 360;
+      text.textContent = `🕋 Qibla: ${Math.round(qibla)}° from north`;
+    };
+
+    window.addEventListener("deviceorientationabsolute", e => {
+      if (qibla === null || e.alpha === null) return;
+      const heading = 360 - e.alpha;
+      arrow.style.transform = `rotate(${qibla - heading}deg)`;
+    });
+  })();
 </script>
 </body>
 </html>
