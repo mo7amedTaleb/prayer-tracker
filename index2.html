@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Prayer Tracker</title>
+<style>
+  :root.dark {
+    --bg:#101412; --card:#1a201d; --text:#edf2ef; --muted:#8d9993;
+    --accent:#3fbf8b; --soft:#17342a; --line:#29322e;
+  }
+  #theme {
+    float:right; font-size:1.3rem; cursor:pointer;
+    background:var(--card); border:1px solid var(--line);
+    border-radius:12px; padding:8px 12px;
+  }
+  :root {
+    --bg:#f5f6f4; --card:#fff; --text:#1c2421; --muted:#7a847f;
+    --accent:#1f8a62; --soft:#e4f3ec; --line:#e3e7e4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#101412; --card:#1a201d; --text:#edf2ef; --muted:#8d9993;
+      --accent:#3fbf8b; --soft:#17342a; --line:#29322e;
+    }
+  }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  body {
+    font-family:system-ui, sans-serif; background:var(--bg); color:var(--text);
+    min-height:100vh; padding:32px 20px; display:flex; justify-content:center;
+  }
+  main { width:100%; max-width:420px; }
+  h1 { font-size:1.7rem; }
+  #date { color:var(--muted); margin:4px 0 24px; }
+  .progress { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px; margin-bottom:18px; }
+  .row { display:flex; justify-content:space-between; margin-bottom:12px; font-weight:600; }
+  #message { color:var(--muted); font-weight:400; }
+  .bar { height:10px; background:var(--line); border-radius:10px; overflow:hidden; }
+  #fill { height:100%; width:0; background:var(--accent); transition:width .3s; }
+  .prayer {
+    width:100%; display:flex; align-items:center; justify-content:space-between;
+    background:var(--card); color:var(--text); border:1px solid var(--line);
+    border-radius:16px; padding:18px; margin-bottom:10px;
+    font:600 1.1rem system-ui, sans-serif; cursor:pointer; transition:transform .1s;
+  }
+  .prayer:active { transform:scale(.98); }
+  .check {
+    width:28px; height:28px; border-radius:50%; border:2px solid var(--line);
+    display:grid; place-items:center; color:transparent; font-size:1rem;
+  }
+  .prayer.done { background:var(--soft); border-color:var(--accent); }
+  .done .check { background:var(--accent); border-color:var(--accent); color:#fff; }
+  #reset {
+    width:100%; margin-top:14px; padding:15px; border-radius:16px;
+    background:transparent; border:1px solid var(--line); color:var(--muted);
+    font-size:1rem; cursor:pointer;
+  }
+    #streak { font-weight:600; color:var(--accent); margin:-14px 0 18px; }
+</style>
+</head>
+<body>
+<main>
+    <button id="theme" aria-label="Toggle dark mode">🌙</button>
+  <h1>Prayer Tracker</h1>
+  <p id="date"></p>
+    <p id="streak"></p>
+
+  <section class="progress">
+    <div class="row">
+      <span id="count">0/5 completed</span>
+      <span id="message"></span>
+    </div>
+    <div class="bar"><div id="fill"></div></div>
+  </section>
+
+  <div id="list"></div>
+  <button id="reset">Reset day</button>
+</main>
+
+<script>
+  const PRAYERS = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
+  const KEY = "prayerTracker";
+  const $ = id => document.getElementById(id);
+  const today = () => new Date().toDateString();
+  let state = load();
+
+  function load() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY));
+      if (saved && saved.date === today()) return saved;
+    } catch (e) {}
+    return { date: today(), done: {} };
+  }
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+  }
+
+  function newDayCheck() {
+    if (state.date !== today()) {
+      state = { date: today(), done: {} };
+      save();
+      render();
+    }
+  }
+  function updateStreak() {
+    let days = [];
+    try { days = JSON.parse(localStorage.getItem("prayerDays")) || []; } catch (e) {}
+
+    const complete = PRAYERS.every(p => state.done[p]);
+    days = days.filter(d => d !== state.date);
+    if (complete) days.push(state.date);
+    try { localStorage.setItem("prayerDays", JSON.stringify(days)); } catch (e) {}
+
+    // an unfinished today doesn't break the streak yet
+    const d = new Date();
+    if (!complete) d.setDate(d.getDate() - 1);
+    let count = 0;
+    while (days.includes(d.toDateString())) {
+      count++;
+      d.setDate(d.getDate() - 1);
+    }
+    $("streak").textContent = `🔥 Streak: ${count} ${count === 1 ? "day" : "days"}`;
+  }
+  function render() {
+    $("date").textContent = new Date().toLocaleDateString("en-GB",
+      { weekday: "long", day: "numeric", month: "long" });
+
+    $("list").innerHTML = PRAYERS.map(name => `
+      <button class="prayer ${state.done[name] ? "done" : ""}"
+              data-name="${name}" aria-pressed="${!!state.done[name]}">
+        <span>${name}</span><span class="check">✓</span>
+      </button>`).join("");
+
+    const n = PRAYERS.filter(p => state.done[p]).length;
+    $("count").textContent = `${n}/5 completed`;
+    $("fill").style.width = `${n * 20}%`;
+    $("message").textContent = n === 5 ? "All done 🌙" : `${5 - n} left`;
+  }
+
+  $("list").addEventListener("click", e => {
+    const btn = e.target.closest(".prayer");
+    if (!btn) return;
+    newDayCheck();
+    const name = btn.dataset.name;
+    state.done[name] = !state.done[name];
+    save();
+    render();
+  });
+
+  // Two taps to reset, to avoid accidents
+  let timer;
+  $("reset").addEventListener("click", () => {
+    const btn = $("reset");
+    if (btn.dataset.armed) {
+      state = { date: today(), done: {} };
+      save();
+      render();
+      delete btn.dataset.armed;
+      btn.textContent = "Reset day";
+      clearTimeout(timer);
+    } else {
+      btn.dataset.armed = "1";
+      btn.textContent = "Tap again to confirm";
+      timer = setTimeout(() => {
+        delete btn.dataset.armed;
+        btn.textContent = "Reset day";
+      }, 3000);
+    }
+  });
+
+  document.addEventListener("visibilitychange", newDayCheck);
+  render();
+    function setTheme(dark) {
+    document.documentElement.classList.toggle("dark", dark);
+    $("theme").textContent = dark ? "☀️" : "🌙";
+  }
+
+  let dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  try {
+    const saved = localStorage.getItem("theme");
+    if (saved) dark = saved === "dark";
+  } catch (e) {}
+  setTheme(dark);
+
+  $("theme").addEventListener("click", () => {
+    dark = !dark;
+    setTheme(dark);
+    try { localStorage.setItem("theme", dark ? "dark" : "light"); } catch (e) {}
+  });
+    // Streak + last 7 days
+  (function () {
+    let streak = $("streak");
+    if (!streak) {
+      streak = document.createElement("p");
+      streak.id = "streak";
+      $("date").after(streak);
+    }
+    streak.style.cssText = "font-weight:600;color:var(--accent);margin:-14px 0 18px";
+
+    const week = document.createElement("div");
+    week.style.cssText = "display:flex;justify-content:space-between;margin-bottom:18px";
+    document.querySelector(".progress").after(week);
+
+    function refresh() {
+      let days = [];
+      try { days = JSON.parse(localStorage.getItem("prayerDays")) || []; } catch (e) {}
+      const complete = PRAYERS.every(p => state.done[p]);
+      days = days.filter(d => d !== state.date);
+      if (complete) days.push(state.date);
+      try { localStorage.setItem("prayerDays", JSON.stringify(days)); } catch (e) {}
+
+      const d = new Date();
+      if (!complete) d.setDate(d.getDate() - 1);
+      let count = 0;
+      while (days.includes(d.toDateString())) {
+        count++;
+        d.setDate(d.getDate() - 1);
+      }
+      streak.textContent = `🔥 Streak: ${count} ${count === 1 ? "day" : "days"}`;
+
+      week.innerHTML = [6, 5, 4, 3, 2, 1, 0].map(ago => {
+        const day = new Date();
+        day.setDate(day.getDate() - ago);
+        const ok = days.includes(day.toDateString());
+        return `<div style="text-align:center;font-size:.8rem;color:var(--muted)">
+          <div style="width:30px;height:30px;border-radius:50%;margin-bottom:4px;
+            border:2px solid var(--${ok ? "accent" : "line"});
+            background:${ok ? "var(--accent)" : "transparent"}"></div>
+          ${day.toLocaleDateString("en-GB", { weekday: "narrow" })}
+        </div>`;
+      }).join("");
+    }
+
+    // runs again every time the prayer list is redrawn
+    new MutationObserver(refresh).observe($("list"), { childList: true });
+    refresh();
+  })();
+  // Prayer times + setup popup
+  (function () {
+    let cfg = null, times = null;
+    try { cfg = JSON.parse(localStorage.getItem("prayerCfg")); } catch (e) {}
+
+    const box = "width:100%;padding:12px;margin-top:10px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:1rem";
+
+    const place = document.createElement("button");
+    place.style.cssText = "background:none;border:0;color:var(--muted);margin:-14px 0 18px;font-size:.95rem";
+    $("date").after(place);
+
+    const pop = document.createElement("div");
+    pop.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;padding:20px;overflow:auto;z-index:10";
+    pop.innerHTML = `<div style="background:var(--card);border-radius:18px;padding:20px;max-width:380px;margin:auto">
+      <h3>Your location</h3>
+      <button id="gps" style="${box}">📍 Use my location</button>
+      <input id="city" style="${box}" placeholder="Or type: City, Country">
+      <p id="popMsg" style="margin-top:10px;color:var(--muted)"></p>
+      <button id="saveCfg" style="${box};background:var(--accent);color:#fff">Save</button>
+    </div>`;
+    document.body.append(pop);
+
+    let coords = null;
+
+    function openPop() {
+      coords = cfg && cfg.coords;
+      $("city").value = cfg && cfg.city || (coords ? "" : "El Jadida, Morocco");
+      $("popMsg").textContent = coords ? "Using your GPS location" : "";
+      pop.style.display = "block";
+    }
+
+    $("gps").onclick = () => {
+      if (!navigator.geolocation) return $("popMsg").textContent = "GPS not available, type your city.";
+      $("popMsg").textContent = "Locating...";
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          coords = [pos.coords.latitude, pos.coords.longitude];
+          $("city").value = "";
+          $("popMsg").textContent = "Location found ✓ Tap Save";
+        },
+        () => $("popMsg").textContent = "Location blocked, type your city.",
+        { timeout: 10000 }
+      );
+    };
+
+    $("city").oninput = () => coords = null;
+
+    $("saveCfg").onclick = () => {
+      const city = $("city").value.trim();
+      if (!coords && !city) return $("popMsg").textContent = "Choose a location first.";
+      cfg = { coords, city };
+      try { localStorage.setItem("prayerCfg", JSON.stringify(cfg)); } catch (e) {}
+      pop.style.display = "none";
+      times = null;
+      load();
+    };
+    
+        const sugg = document.createElement("div");
+    $("city").after(sugg);
+    $("city").autocomplete = "off";
+    let wait;
+
+    $("city").addEventListener("input", () => {
+      clearTimeout(wait);
+      sugg.innerHTML = "";
+      const q = $("city").value.trim();
+      if (q.length < 2) return;
+
+      wait = setTimeout(async () => {
+        try {
+          const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=5&name=${encodeURIComponent(q)}`);
+          const data = await res.json();
+          if ($("city").value.trim() !== q) return;
+          sugg.innerHTML = "";
+          (data.results || []).forEach(r => {
+            const name = [r.name, r.admin1, r.country].filter(Boolean).join(", ");
+            const item = document.createElement("button");
+            item.style.cssText = box + ";text-align:left";
+            item.textContent = name;
+            item.onclick = () => {
+              $("city").value = name;
+              coords = [r.latitude, r.longitude];
+              sugg.innerHTML = "";
+              $("popMsg").textContent = "City selected ✓ Tap Save";
+            };
+            sugg.append(item);
+          });
+          if (!sugg.children.length) $("popMsg").textContent = "No city found";
+        } catch (e) {
+          $("popMsg").textContent = "Suggestions need internet";
+        }
+      }, 300);
+    });
+
+    function show() {
+      const now = new Date().toTimeString().slice(0, 5);
+      const list = times && PRAYERS.map(p => times[p].slice(0, 5));
+      const next = list ? list.findIndex(t => t > now) : -1;
+
+      document.querySelectorAll(".prayer").forEach((btn, i) => {
+        let label = btn.querySelector("small");
+        if (!label) {
+          label = document.createElement("small");
+          label.style.cssText = "display:block;font-weight:400;color:var(--muted);text-align:left";
+          btn.firstElementChild.append(label);
+        }
+        label.textContent = list ? list[i] + (i === next ? " · next" : "") : "";
+        btn.style.boxShadow = i === next ? "0 0 0 2px var(--accent)" : "";
+      });
+    }
+
+    async function load() {
+      if (!cfg) return;
+      place.textContent = `📍 ${cfg.city || "My location"} · change`;
+      const d = new Date();
+      const date = [d.getDate(), d.getMonth() + 1, d.getFullYear()]
+        .map(n => String(n).padStart(2, "0")).join("-");
+      const url = "https://api.aladhan.com/v1/" + (cfg.coords
+        ? `timings/${date}?latitude=${cfg.coords[0]}&longitude=${cfg.coords[1]}`
+        : `timingsByAddress/${date}?address=${encodeURIComponent(cfg.city)}`) + "&method=21";
+
+      try {
+        const saved = JSON.parse(localStorage.getItem("timesCache"));
+        if (saved && saved.url === url) { times = saved.times; return show(); }
+      } catch (e) {}
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(res.status);
+        times = (await res.json()).data.timings;
+        try { localStorage.setItem("timesCache", JSON.stringify({ url, times })); } catch (e) {}
+      } catch (e) {
+        times = null;
+        place.textContent = "⚠️ Times unavailable · change";
+      }
+      show();
+    }
+
+    place.onclick = openPop;
+    new MutationObserver(show).observe($("list"), { childList: true });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+    setInterval(show, 60000);
+    cfg ? load() : openPop();
+  })();
+    // Countdown to next prayer
+  (function () {
+    const el = document.createElement("p");
+    el.style.cssText = "text-align:center;font-weight:600;font-size:1.1rem;margin-bottom:18px";
+    document.querySelector(".progress").before(el);
+
+    function tick() {
+      const now = new Date();
+      const nowMin = now.getHours() * 60 + now.getMinutes();
+
+      const list = [...document.querySelectorAll(".prayer")].map(btn => {
+        const label = btn.querySelector("small");
+        const m = label && label.textContent.match(/(\d\d):(\d\d)/);
+        return m && { name: btn.dataset.name, min: m[1] * 60 + Number(m[2]) };
+      }).filter(Boolean);
+
+      if (!list.length) return el.textContent = "";
+
+      // after Isha, count to tomorrow's Fajr (approximate)
+      const next = list.find(p => p.min > nowMin) || list[0];
+      const left = (next.min - nowMin + 1440) % 1440;
+      const h = Math.floor(left / 60);
+      el.textContent = `⏳ ${next.name} in ${h ? h + "h " : ""}${left % 60}m`;
+    }
+
+    setInterval(tick, 1000);
+    tick();
+  })();
+</script>
+</body>
+</html>
