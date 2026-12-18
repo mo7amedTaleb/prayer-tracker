@@ -1,5 +1,11 @@
 const CACHE_NAME = "prayer-tracker-v1";
-const APP_SHELL = ["./index.html", "./manifest.json", "./icon.svg"];
+const APP_SHELL = [
+  "./index.html",
+  "./manifest.json",
+  "./icon.svg",
+  "./icon-192.png",
+  "./icon-512.png"
+];
 
 self.addEventListener("install", event => {
   event.waitUntil(
