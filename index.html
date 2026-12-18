@@ -64,6 +64,10 @@
   }
   .prayer.done { background:var(--soft); border-color:var(--accent); }
   .done .check { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .prayer.late { background:rgba(230,155,40,.14); border-color:#d98a1c; }
+  .prayer.late .check { background:#d98a1c; border-color:#d98a1c; color:#fff; }
+  .day-dot.today { color:var(--text); font-weight:700; }
+  .day-dot.today .day-circle { border-style:dashed; }
   #qiblaBtn {
     width:100%; margin-top:10px; padding:15px; border-radius:16px;
     border:1px solid var(--line); background:var(--card); color:var(--text);
@@ -210,7 +214,7 @@
       const day = new Date();
       day.setDate(day.getDate() - ago);
       const ok = days.includes(day.toDateString());
-      return `<div class="day-dot">
+      return `<div class="day-dot ${ago === 0 ? "today" : ""}">
         <div class="day-circle ${ok ? "ok" : ""}"></div>
         ${day.toLocaleDateString("en-GB", { weekday: "narrow" })}
       </div>`;
@@ -253,11 +257,16 @@
     $("date").textContent = new Date().toLocaleDateString("en-GB",
       { weekday: "long", day: "numeric", month: "long" });
 
-    $("list").innerHTML = PRAYERS.map(name => `
-      <button class="prayer ${state.done[name] ? "done" : ""}"
-              data-name="${name}" aria-pressed="${!!state.done[name]}">
-        <span>${name}</span><span class="check">✓</span>
-      </button>`).join("");
+    $("list").innerHTML = PRAYERS.map(name => {
+      const s = state.done[name] === true ? "ontime" : state.done[name];
+      const cls = s === "ontime" ? "done" : s === "late" ? "late" : "";
+      const icon = s === "late" ? "⏰" : "✓";
+      return `
+        <button class="prayer ${cls}"
+                data-name="${name}" aria-pressed="${!!s}">
+          <span>${name}</span><span class="check">${icon}</span>
+        </button>`;
+    }).join("");
 
     const n = PRAYERS.filter(p => state.done[p]).length;
     $("count").textContent = `${n}/5 completed`;
@@ -273,7 +282,10 @@
     if (!btn) return;
     newDayCheck();
     const name = btn.dataset.name;
-    state.done[name] = !state.done[name];
+    const cur = state.done[name] === true ? "ontime" : state.done[name];
+    if (!cur) state.done[name] = "ontime";
+    else if (cur === "ontime") state.done[name] = "late";
+    else delete state.done[name];
     saveState();
     render();
   });
